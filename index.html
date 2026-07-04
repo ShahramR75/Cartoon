@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Cartoonizer</title>
+    <style>
+        :root {
+            --primary: #6200ee;
+            --bg: #121212;
+            --surface: #1e1e1e;
+            --text: #ffffff;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+            background: var(--surface);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            box-sizing: border-box;
+        }
+        h1 {
+            text-align: center;
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #bb86fc;
+        }
+        .api-box {
+            margin-bottom: 15px;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            background: #2d2d2d;
+            color: #fff;
+            box-sizing: border-box;
+        }
+        .upload-zone {
+            border: 2px dashed #444;
+            padding: 30px 10px;
+            text-align: center;
+            border-radius: 12px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+        #preview {
+            width: 100%;
+            max-height: 300px;
+            object-fit: contain;
+            display: none;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+        .grid-stili {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .btn-stile {
+            background: #2d2d2d;
+            color: white;
+            border: 2px solid transparent;
+            padding: 15px;
+            border-radius: 10px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn-stile.selected {
+            border-color: #bb86fc;
+            background: rgba(187, 134, 252, 0.1);
+        }
+        #btn-generate {
+            width: 100%;
+            padding: 15px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: bold;
+            display: none;
+        }
+        #result-container {
+            margin-top: 20px;
+            text-align: center;
+            display: none;
+        }
+        #result-text {
+            background: #2d2d2d;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: left;
+            font-size: 0.9rem;
+            white-space: pre-wrap;
+            border-left: 4px solid #bb86fc;
+        }
+        .loader {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+            font-style: italic;
+            color: #bb86fc;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Gemini Cartoonizer</h1>
+    
+    <div class="api-box">
+        <input type="text" id="api-key" placeholder="Inserisci la tua Gemini API Key">
+    </div>
+
+    <div class="upload-zone" onclick="document.getElementById('file-input').click()">
+        <span id="upload-text">Touch qui per caricare una foto</span>
+        <input type="file" id="file-input" accept="image/*" style="display:none">
+        <img id="preview" alt="Anteprima">
+    </div>
+
+    <div class="grid-stili">
+        <button class="btn-stile" onclick="selectStyle('Simpson', this)">Simpson</button>
+        <button class="btn-stile" onclick="selectStyle('Hokuto no Ken (Ken il Guerriero)', this)">Hokuto no Ken</button>
+        <button class="btn-stile" onclick="selectStyle('JoJo (JoJo's Bizarre Adventure)', this)">JoJo</button>
+        <button class="btn-stile" onclick="selectStyle('Go Nagai (Mazinga/Devilman)', this)">Go Nagai</button>
+    </div>
+
+    <button id="btn-generate" onclick="generateCartoon()">Trasforma Foto</button>
+    
+    <div class="loader" id="loader">Gemini sta elaborando l'immagine...</div>
+
+    <div id="result-container">
+        <h3>Risposta / Descrizione Stilizzata:</h3>
+        <div id="result-text"></div>
+    </div>
+</div>
+
+<script>
+    let selectedStyle = "";
+    let base64Image = "";
+
+    document.getElementById('file-input').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const img = document.getElementById('preview');
+            img.src = event.target.result;
+            img.style.display = 'block';
+            document.getElementById('upload-text').style.display = 'none';
+            
+            base64Image = event.target.result.split(',')[1];
+            checkReady();
+        };
+        reader.readAsDataURL(file);
+    });
+
+    function selectStyle(style, element) {
+        document.querySelectorAll('.btn-stile').forEach(btn => btn.classList.remove('selected'));
+        element.classList.add('selected');
+        selectedStyle = style;
+        checkReady();
+    }
+
+    function checkReady() {
+        if (base64Image && selectedStyle) {
+            document.getElementById('btn-generate').style.display = 'block';
+        }
+    }
+
+    async function generateCartoon() {
+        const apiKey = document.getElementById('api-key').value.trim();
+        if (!apiKey) {
+            alert("Per favore, inserisci una chiave API di Gemini valida.");
+            return;
+        }
+
+        const loader = document.getElementById('loader');
+        const resultContainer = document.getElementById('result-container');
+        const resultText = document.getElementById('result-text');
+        
+        loader.style.display = 'block';
+        resultContainer.style.display = 'none';
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+
+        const prompt = `Analizza questa immagine e trasformala idealmente nello stile del fumetto/anime "${selectedStyle}". ` +
+        `Descrivi accuratamente come apparirebbe il soggetto (linee, colori, tratti somatici tipici di quello stile, sfondo). ` +
+        `Sii creativo e dettagliato, evidenziando le caratteristiche peculiari dello stile grafico scelto applicate alla persona o all'oggetto nella foto.`;
+
+        const payload = {
+            contents: [{
+                parts: [
+                    { text: prompt },
+                    {
+                        inlineData: {
+                            mimeType: "image/jpeg",
+                            data: base64Image
+                        }
+                    }
+                ]
+            }]
+        };
+
+        try {
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await response.json();
+            loader.style.display = 'none';
+
+            if (data.candidates && data.candidates[0].content.parts[0].text) {
+                resultText.textContent = data.candidates[0].content.parts[0].text;
+                resultContainer.style.display = 'block';
+            } else {
+                resultText.textContent = "Errore nella risposta di Gemini: " + JSON.stringify(data);
+                resultContainer.style.display = 'block';
+            }
+        } catch (error) {
+            loader.style.display = 'none';
+            alert("Errore durante la richiesta: " + error.message);
+        }
+    }
+</script>
+
+</body>
+</html>
